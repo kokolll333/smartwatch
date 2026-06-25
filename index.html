@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>SmartWatch App</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; background: #0f0f1a; color: #fff; padding: 16px; }
+  h1 { text-align: center; color: #00d4ff; font-size: 1.4rem; margin-bottom: 4px; }
+  .sub { text-align: center; color: #666; font-size: 0.8rem; margin-bottom: 20px; }
+  .card { background: #1a1a2e; border-radius: 16px; padding: 16px; margin-bottom: 14px; border: 1px solid #2a2a4a; }
+  .card h2 { font-size: 0.75rem; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #444; display: inline-block; }
+  .dot.green  { background: #00ff88; box-shadow: 0 0 8px #00ff88; }
+  .dot.yellow { background: #ffcc00; }
+  .dot.red    { background: #ff4444; }
+  button { width: 100%; padding: 14px; border: none; border-radius: 12px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-top: 8px; }
+  #btnConnect    { background: linear-gradient(135deg,#00d4ff,#0066ff); color:#fff; }
+  #btnDisconnect { background: #2a2a3a; color: #ff6666; border: 1px solid #ff6666; display:none; }
+  .big { font-size: 3rem; font-weight: 700; color: #00ff88; text-align: center; }
+  .lbl { text-align: center; color: #888; font-size: 0.8rem; }
+  .progress-bg { background: #2a2a3a; border-radius: 99px; height: 10px; overflow: hidden; margin: 10px 0 4px; }
+  .progress-bar { height: 10px; border-radius: 99px; background: linear-gradient(90deg,#00ff88,#00d4ff); transition: width 0.3s; }
+  .row { display: flex; justify-content: space-between; font-size: 0.75rem; color: #888; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .stat { background: #0f0f2a; border-radius: 10px; padding: 10px; text-align: center; }
+  .stat-v { font-size: 1.3rem; font-weight: 700; color: #00d4ff; }
+  .stat-l { font-size: 0.7rem; color: #888; }
+  /* Отладка */
+  .debug-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; }
+  .dbox { background: #0f0f2a; border-radius: 8px; padding: 8px; text-align: center; }
+  .dval { font-size: 1.1rem; font-weight: 700; color: #ffcc00; }
+  .dlbl { font-size: 0.65rem; color: #666; }
+  .mag-bar-bg { background: #2a2a3a; border-radius: 4px; height: 8px; margin-top: 8px; overflow: hidden; }
+  .mag-bar { height: 8px; background: #ff6600; border-radius: 4px; transition: width 0.1s; }
+  .thresh-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .thresh-row label { font-size: 0.75rem; color: #888; white-space: nowrap; }
+  .thresh-row input[type=range] { flex: 1; }
+  .thresh-row span { font-size: 0.75rem; color: #ffcc00; min-width: 30px; }
+  #log { font-size: 0.65rem; color: #555; max-height: 80px; overflow-y: auto; font-family: monospace; }
+  .status-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<h1>⌚ SmartWatch</h1>
+<p class="sub">Шагомер через телефон</p>
+
+<!-- BLE -->
+<div class="card">
+  <h2>Bluetooth</h2>
+  <div class="status-row">
+    <div class="dot" id="dot"></div>
+    <span id="statusText">Не подключено</span>
+  </div>
+  <button id="btnConnect" onclick="connect()">Подключить часы</button>
+  <button id="btnDisconnect" onclick="disconnect()">Отключить</button>
+</div>
+
+<!-- Шаги -->
+<div class="card">
+  <h2>Шаги сегодня</h2>
+  <div class="big" id="stepDisplay">0</div>
+  <div class="lbl">шагов</div>
+  <div class="progress-bg"><div class="progress-bar" id="pbar" style="width:0%"></div></div>
+  <div class="row"><span id="pctLbl">0%</span><span id="goalLbl">цель: 10000</span></div>
+  <div class="stats">
+    <div class="stat"><div class="stat-v" id="distV">0.00</div><div class="stat-l">км</div></div>
+    <div class="stat"><div class="stat-v" id="calV">0</div><div class="stat-l">ккал</div></div>
+  </div>
+</div>
+
+<!-- Отладка акселерометра -->
+<div class="card">
+  <h2>Акселерометр (отладка)</h2>
+  <div class="debug-grid">
+    <div class="dbox"><div class="dval" id="dbX">—</div><div class="dlbl">X</div></div>
+    <div class="dbox"><div class="dval" id="dbY">—</div><div class="dlbl">Y</div></div>
+    <div class="dbox"><div class="dval" id="dbZ">—</div><div class="dlbl">Z</div></div>
+  </div>
+  <div style="margin-top:8px; font-size:0.75rem; color:#888;">
+    Магнитуда: <span id="dbMag" style="color:#ffcc00">—</span>
+    &nbsp;|&nbsp; Базовая: <span id="dbBase" style="color:#aaa">—</span>
+    &nbsp;|&nbsp; Событий: <span id="dbEvt" style="color:#aaa">0</span>
+  </div>
+  <div class="mag-bar-bg"><div class="mag-bar" id="magBar" style="width:0%"></div></div>
+
+  <!-- Настройка порога -->
+  <div class="thresh-row">
+    <label>Порог:</label>
+    <input type="range" id="threshSlider" min="0.3" max="4" step="0.1" value="1.2"
+           oninput="THRESHOLD=parseFloat(this.value); document.getElementById('threshVal').textContent=this.value">
+    <span id="threshVal">1.2</span>
+  </div>
+  <div style="font-size:0.7rem;color:#555;margin-top:4px;">
+    Если шаги не считаются — уменьши порог. Если считает лишнее — увеличь.
+  </div>
+
+  <button style="background:#2a2a4a;color:#00d4ff;margin-top:10px;font-size:0.85rem" onclick="resetSteps()">Сбросить шаги</button>
+</div>
+
+<!-- Лог -->
+<div class="card">
+  <h2>Лог</h2>
+  <div id="log">Ожидание...</div>
+</div>
+
+<script>
+// ===== BLE =====
+const SVC_UUID  = '12345678-1234-1234-1234-123456789abc';
+const TIME_UUID = '12345678-1234-1234-1234-123456789ab1';
+const STEP_UUID = '12345678-1234-1234-1234-123456789ab2';
+
+let bleDevice=null, timeChar=null, stepChar=null, connected=false;
+let stepCount=0, stepGoal=10000, lastStepSent=-1;
+
+// ===== АКСЕЛЕРОМЕТР =====
+let THRESHOLD   = 1.2;    // можно менять слайдером
+const MIN_MS    = 250;    // мин интервал между шагами
+let baseline    = 9.8;
+let lastStepT   = 0;
+let eventCount  = 0;
+let sensorOn    = false;
+
+// ===== LOG =====
+function log(msg) {
+  const el = document.getElementById('log');
+  const t = new Date().toLocaleTimeString('ru');
+  el.innerHTML = `[${t}] ${msg}<br>` + el.innerHTML;
+}
+
+// ===== UI =====
+function setStatus(txt, color) {
+  document.getElementById('statusText').textContent = txt;
+  document.getElementById('dot').className = 'dot ' + (color||'');
+}
+
+function updateUI() {
+  document.getElementById('stepDisplay').textContent = stepCount.toLocaleString('ru');
+  const pct = Math.min(100, Math.round(stepCount*100/stepGoal));
+  document.getElementById('pbar').style.width = pct+'%';
+  document.getElementById('pctLbl').textContent = pct+'%';
+  document.getElementById('goalLbl').textContent = 'цель: '+stepGoal.toLocaleString('ru');
+  document.getElementById('distV').textContent = (stepCount*0.0007).toFixed(2);
+  document.getElementById('calV').textContent  = Math.round(stepCount*0.04);
+}
+
+function resetSteps() { stepCount=0; updateUI(); sendSteps(true); }
+
+// ===== АКСЕЛЕРОМЕТР =====
+function startSensor() {
+  if (sensorOn) return;
+
+  // iOS требует явного разрешения
+  if (typeof DeviceMotionEvent !== 'undefined' &&
+      typeof DeviceMotionEvent.requestPermission === 'function') {
+    DeviceMotionEvent.requestPermission()
+      .then(r => { if(r==='granted') attach(); else log('Разрешение отклонено'); })
+      .catch(e => log('Ошибка разрешения: '+e));
+  } else {
+    attach();
+  }
+}
+
+function attach() {
+  if (!window.DeviceMotionEvent) { log('DeviceMotionEvent не поддерживается'); return; }
+  window.addEventListener('devicemotion', onMotion, {passive:true});
+  sensorOn = true;
+  log('Акселерометр подключён');
+}
+
+function onMotion(e) {
+  // Пробуем оба варианта — с гравитацией и без
+  let acc = e.accelerationIncludingGravity;
+  let withGravity = true;
+
+  if (!acc || (acc.x === null && acc.y === null && acc.z === null)) {
+    acc = e.acceleration;
+    withGravity = false;
+  }
+
+  if (!acc || acc.x === null) {
+    if (eventCount === 0) log('Данные акселерометра пустые');
+    eventCount++;
+    document.getElementById('dbEvt').textContent = eventCount;
+    return;
+  }
+
+  eventCount++;
+  document.getElementById('dbEvt').textContent = eventCount;
+
+  const x = acc.x || 0;
+  const y = acc.y || 0;
+  const z = acc.z || 0;
+
+  document.getElementById('dbX').textContent = x.toFixed(1);
+  document.getElementById('dbY').textContent = y.toFixed(1);
+  document.getElementById('dbZ').textContent = z.toFixed(1);
+
+  const mag = Math.sqrt(x*x + y*y + z*z);
+  // Базовая линия — скользящее среднее
+  baseline = baseline * 0.97 + mag * 0.03;
+
+  document.getElementById('dbMag').textContent  = mag.toFixed(2);
+  document.getElementById('dbBase').textContent = baseline.toFixed(2);
+
+  // Визуализация — бар заполняется по отклонению от baseline
+  const deviation = Math.max(0, mag - baseline);
+  const barPct = Math.min(100, deviation / THRESHOLD * 80);
+  document.getElementById('magBar').style.width = barPct + '%';
+  document.getElementById('magBar').style.background =
+    deviation > THRESHOLD ? '#00ff88' : '#ff6600';
+
+  // Детектор шага
+  const now = Date.now();
+  if (deviation > THRESHOLD && now - lastStepT > MIN_MS) {
+    lastStepT = now;
+    stepCount++;
+    updateUI();
+    sendSteps();
+    log('Шаг! mag='+mag.toFixed(2)+' base='+baseline.toFixed(2)+' dev='+deviation.toFixed(2));
+  }
+}
+
+// ===== BLE =====
+async function connect() {
+  if (!navigator.bluetooth) { alert('Web Bluetooth недоступен.\nИспользуй Chrome на Android.'); return; }
+  try {
+    setStatus('Поиск...','yellow');
+    bleDevice = await navigator.bluetooth.requestDevice({
+      filters: [{name:'SmartWatch'}],
+      optionalServices:[SVC_UUID]
+    });
+    bleDevice.addEventListener('gattserverdisconnected', onDisc);
+    setStatus('Подключение...','yellow');
+    const srv = await bleDevice.gatt.connect();
+    const svc = await srv.getPrimaryService(SVC_UUID);
+    timeChar  = await svc.getCharacteristic(TIME_UUID);
+    stepChar  = await svc.getCharacteristic(STEP_UUID);
+    connected = true;
+    setStatus('Подключено: '+bleDevice.name,'green');
+    document.getElementById('btnConnect').style.display    = 'none';
+    document.getElementById('btnDisconnect').style.display = 'block';
+    log('BLE подключено');
+    await syncTime();
+    startSensor();
+    sendSteps(true);
+  } catch(e) {
+    setStatus('Ошибка','red');
+    log('Ошибка BLE: '+e.message);
+  }
+}
+
+function onDisc() {
+  connected=false;
+  setStatus('Отключено','red');
+  document.getElementById('btnConnect').style.display    = 'block';
+  document.getElementById('btnDisconnect').style.display = 'none';
+  log('BLE отключён');
+}
+
+async function disconnect() {
+  if (bleDevice?.gatt.connected) bleDevice.gatt.disconnect();
+}
+
+async function syncTime() {
+  if (!timeChar) return;
+  try {
+    const n = new Date();
+    const yr = n.getFullYear();
+    const buf = new Uint8Array([yr&0xFF,(yr>>8)&0xFF,n.getMonth()+1,n.getDate(),n.getHours(),n.getMinutes(),n.getSeconds()]);
+    await timeChar.writeValue(buf);
+    log('Время синхронизировано');
+  } catch(e) { log('Ошибка времени: '+e.message); }
+}
+
+async function sendSteps(force) {
+  if (!connected || !stepChar) return;
+  if (!force && stepCount === lastStepSent) return;
+  lastStepSent = stepCount;
+  try {
+    const buf = new Uint8Array(4);
+    new DataView(buf.buffer).setUint32(0, stepCount, true);
+    await stepChar.writeValue(buf);
+  } catch(e) { log('Ошибка отправки: '+e.message); }
+}
+
+// Время синхронизировать каждую минуту
+setInterval(()=>{ if(connected) syncTime(); }, 60000);
+
+// Запускаем акселерометр сразу (без BLE) чтобы проверить работу
+window.addEventListener('load', () => {
+  setTimeout(startSensor, 500);
+});
+
+updateUI();
+</script>
+</body>
+</html>
